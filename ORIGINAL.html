@@ -1,0 +1,1739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Russian Dama</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: 'Times New Roman', Times, serif; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-user-select: none; user-select: none;
+  }
+  #wrap {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+  }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: min(94vw, 94vh);
+    height: min(94vw, 94vh);
+    border: 2px solid #2b2b2b;
+  }
+  .cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .light { background: #d8b184; }
+  .dark  { background: #6b3f1d; }
+  .dot {
+    width: 26%;
+    height: 26%;
+    border-radius: 50%;
+    background: rgba(255,0,0,0.35);
+  }
+  .piece {
+    width: 78%;
+    height: 78%;
+    border-radius: 50%;
+    position: relative;
+  }
+  .piece.black { background: #161616; box-shadow: 0 2px 3px rgba(0,0,0,0.6), inset 0 0 0 2px #000; }
+  .piece.gray  { background: #a8a8a8; box-shadow: 0 2px 3px rgba(0,0,0,0.5), inset 0 0 0 2px #7c7c7c; }
+  .piece.black.movable { --base-shadow: 0 2px 3px rgba(0,0,0,0.6), inset 0 0 0 2px #000; animation: pulseRed 1.4s ease-in-out infinite; }
+  .piece.gray.movable { --base-shadow: 0 2px 3px rgba(0,0,0,0.5), inset 0 0 0 2px #7c7c7c; animation: pulseRed 1.4s ease-in-out infinite; }
+  @keyframes pulseRed {
+    0%, 100% { box-shadow: var(--base-shadow), inset 0 0 0 4px rgba(255,0,0,0.5); }
+    50% { box-shadow: var(--base-shadow), inset 0 0 0 4px rgba(255,0,0,1); }
+  }
+  .piece.king::after {
+    content: '♛';
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 85%;
+    line-height: 1;
+  }
+  .piece.black.king::after { color: #6b6b6b; }
+  .piece.gray.king::after { color: #4a4a4a; }
+  #chatBubble {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #2b2b2b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    cursor: pointer;
+  }
+  #surrenderBubble {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #2b2b2b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    cursor: pointer;
+  }
+  #drawBubble {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #2b2b2b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    cursor: pointer;
+  }
+  #chatPage {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    background: #0d0d0d;
+    display: none;
+    flex-direction: column;
+    z-index: 10;
+  }
+  #chatPage.open { display: flex; }
+  #chatHeader {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    background: #1c1c1c;
+    color: #fff;
+    font-family: sans-serif;
+  }
+  #chatBack {
+    cursor: pointer;
+    font-size: 22px;
+    line-height: 1;
+    margin-left: auto;
+  }
+  #chatMessages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .chatMsg {
+    max-width: 70%;
+    padding: 8px 12px;
+    border-radius: 16px;
+    font-family: sans-serif;
+    font-size: 14px;
+    color: #fff;
+  }
+  .chatMsg.me {
+    align-self: flex-end;
+    background: #2b6cf6;
+  }
+  .chatMsg.them {
+    align-self: flex-start;
+    background: #2b2b2b;
+  }
+  #chatInputBar {
+    display: flex;
+    gap: 8px;
+    padding: 12px;
+    background: #1c1c1c;
+  }
+  #chatInput {
+    flex: 1;
+    border: none;
+    border-radius: 18px;
+    padding: 10px 14px;
+    font-size: 14px;
+    outline: none;
+  }
+  #chatSend {
+    border: none;
+    border-radius: 18px;
+    padding: 10px 16px;
+    background: #2b6cf6;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  #landingScreen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    background: radial-gradient(circle at 50% 30%, #1a1a1a 0%, #000 70%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 24px;
+  }
+
+  #landingScreen.hidden { display: none; }
+
+  #landingAvatar {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #2b2b2b, #1a1a1a);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.5), inset 0 0 0 2px #3a3a3a;
+  }
+
+  #landingCenter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(24px, 5vh, 48px);
+    text-align: center;
+  }
+
+  #landingTitle {
+    font-weight: 700;
+    font-size: clamp(2.2rem, 8vw, 4.5rem);
+    letter-spacing: 1px;
+    background: linear-gradient(180deg, #ffffff 0%, #d8b184 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin: 0;
+  }
+
+  #playButton {
+    border: none;
+    border-radius: 999px;
+    padding: 16px 56px;
+    font-size: clamp(1rem, 2.5vw, 1.3rem);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #1a0f00;
+    background: linear-gradient(145deg, #f0c98a, #d8b184);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  }
+
+  #playButton:hover {
+    transform: translateY(-2px) scale(1.03);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+    background: linear-gradient(145deg, #f7d59f, #e0bc8f);
+  }
+
+  #playButton:active {
+    transform: translateY(1px) scale(0.97);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4);
+  }
+
+  #playButton:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  #wrap.hiddenWrap { display: none; }
+
+  #wrap.fadeIn {
+    animation: wrapFadeIn 0.5s ease;
+  }
+
+  @keyframes wrapFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+
+  #landingAvatar { cursor: pointer; }
+
+  #profileModal {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    background: rgba(0,0,0,0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    padding: 24px;
+  }
+
+  #profileModal.open {
+    display: flex;
+    opacity: 1;
+  }
+
+  #profileModalBox {
+    background: linear-gradient(160deg, #1c1c1c, #101010);
+    border-radius: 20px;
+    padding: 32px 28px;
+    width: min(90vw, 340px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.6), inset 0 0 0 1px #2b2b2b;
+    transform: scale(0.9) translateY(10px);
+    transition: transform 0.25s ease;
+  }
+
+  #profileModal.open #profileModalBox {
+    transform: scale(1) translateY(0);
+  }
+
+  #profileAvatarBig {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #f0c98a, #d8b184);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 34px;
+    color: #1a0f00;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5), inset 0 0 0 2px #3a3a3a;
+  }
+
+  #usernameInput {
+    width: 100%;
+    box-sizing: border-box;
+    border: none;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 16px;
+    text-align: center;
+    outline: none;
+    background: #262626;
+    color: #fff;
+    box-shadow: inset 0 0 0 1px #3a3a3a;
+  }
+
+  #usernameInput:focus {
+    box-shadow: inset 0 0 0 2px #d8b184;
+  }
+
+  #profileModalButtons {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+  }
+
+  #profileSaveBtn, #profileBackBtn {
+    flex: 1;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  #profileSaveBtn {
+    background: linear-gradient(145deg, #f0c98a, #d8b184);
+    color: #1a0f00;
+  }
+
+  #profileSaveBtn:hover { transform: translateY(-1px); background: linear-gradient(145deg, #f7d59f, #e0bc8f); }
+  #profileSaveBtn:active { transform: translateY(1px); }
+
+  #profileBackBtn {
+    background: #2b2b2b;
+    color: #fff;
+  }
+
+  #profileBackBtn:hover { transform: translateY(-1px); background: #3a3a3a; }
+  #profileBackBtn:active { transform: translateY(1px); }
+
+
+  #winnerScreen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    background: radial-gradient(circle at 50% 30%, #1a1a1a 0%, #000 70%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    padding: 24px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  #winnerScreen.open {
+    display: flex;
+    opacity: 1;
+  }
+
+  #winnerCenter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(14px, 3vh, 24px);
+    text-align: center;
+    z-index: 2;
+  }
+
+  #trophyIcon {
+    font-size: clamp(3.5rem, 12vw, 6rem);
+    line-height: 1;
+    filter: drop-shadow(0 6px 16px rgba(0,0,0,0.5));
+  }
+
+  #winnerName {
+    font-weight: 700;
+    font-size: clamp(1.6rem, 6vw, 2.8rem);
+    letter-spacing: 0.5px;
+    background: linear-gradient(180deg, #ffffff 0%, #d8b184 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin: 0;
+  }
+
+  #winnerButtons {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: clamp(10px, 2vh, 20px);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  #rematchBtn, #menuBtn {
+    border: none;
+    border-radius: 999px;
+    padding: 14px 40px;
+    font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  #rematchBtn {
+    color: #1a0f00;
+    background: linear-gradient(145deg, #f0c98a, #d8b184);
+  }
+
+  #rematchBtn:hover { transform: translateY(-2px) scale(1.03); background: linear-gradient(145deg, #f7d59f, #e0bc8f); }
+  #rematchBtn:active { transform: translateY(1px) scale(0.97); }
+
+  #menuBtn {
+    color: #fff;
+    background: #2b2b2b;
+  }
+
+  #menuBtn:hover { transform: translateY(-2px) scale(1.03); background: #3a3a3a; }
+  #menuBtn:active { transform: translateY(1px) scale(0.97); }
+
+  #confettiLeft, #confettiRight {
+    position: absolute;
+    bottom: 0;
+    width: 10px;
+    height: 10px;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  #confettiLeft { left: 0; }
+  #confettiRight { right: 0; }
+
+  .confettiPiece {
+    position: absolute;
+    width: 8px;
+    height: 14px;
+    opacity: 1;
+    animation: confettiFly 1.6s ease-out forwards;
+  }
+
+  @keyframes confettiFly {
+    0% { transform: translate(0,0) rotate(0deg); opacity: 1; }
+    100% { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)); opacity: 0; }
+  }
+
+
+  #wrap {
+    transition: filter 0.3s ease;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  #turnTimer {
+    font-weight: 700;
+    font-size: clamp(1.4rem, 4vw, 2rem);
+    color: #d8b184;
+    text-align: center;
+  }
+
+  #wrap.blurred {
+    filter: blur(8px);
+  }
+
+  #confirmModal {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    padding: 24px;
+  }
+
+  #confirmModal.open {
+    display: flex;
+    opacity: 1;
+  }
+
+  #confirmModalBox {
+    background: linear-gradient(160deg, #1c1c1c, #101010);
+    border-radius: 20px;
+    padding: 32px 28px;
+    width: min(90vw, 340px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.6), inset 0 0 0 1px #2b2b2b;
+    transform: scale(0.9) translateY(10px);
+    transition: transform 0.25s ease;
+  }
+
+  #confirmModal.open #confirmModalBox {
+    transform: scale(1) translateY(0);
+  }
+
+  #confirmText {
+    font-weight: 700;
+    font-size: clamp(1.2rem, 4vw, 1.6rem);
+    letter-spacing: 0.5px;
+    color: #fff;
+    text-align: center;
+    margin: 0;
+  }
+
+  #confirmButtons {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+  }
+
+  #confirmYesBtn, #confirmNoBtn {
+    flex: 1;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  #confirmYesBtn {
+    background: linear-gradient(145deg, #f0c98a, #d8b184);
+    color: #1a0f00;
+  }
+
+  #confirmYesBtn:hover { transform: translateY(-1px); background: linear-gradient(145deg, #f7d59f, #e0bc8f); }
+  #confirmYesBtn:active { transform: translateY(1px); }
+
+  #confirmNoBtn {
+    background: #2b2b2b;
+    color: #fff;
+  }
+
+  #confirmNoBtn:hover { transform: translateY(-1px); background: #3a3a3a; }
+  #confirmNoBtn:active { transform: translateY(1px); }
+
+  #confirmLoading {
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .spinner {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 4px solid #3a3a3a;
+    border-top-color: #d8b184;
+    animation: spinnerRotate 0.8s linear infinite;
+  }
+
+  @keyframes spinnerRotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  #confirmCancelBtn {
+    display: none;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 0;
+    width: 100%;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    background: #2b2b2b;
+    color: #fff;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  #confirmCancelBtn:hover { transform: translateY(-1px); background: #3a3a3a; }
+  #confirmCancelBtn:active { transform: translateY(1px); }
+
+
+  #modeScreen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    background: radial-gradient(circle at 50% 30%, #1a1a1a 0%, #000 70%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 24px;
+  }
+
+  #modeScreen.open {
+    display: flex;
+  }
+
+  #modeButtons {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    width: min(90vw, 320px);
+  }
+
+  #hostBtn, #joinBtn, #aiBtn, #joinConfirmBtn {
+    width: 100%;
+    border: none;
+    border-radius: 999px;
+    padding: 16px 0;
+    font-size: clamp(1rem, 2.5vw, 1.3rem);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #1a0f00;
+    background: linear-gradient(145deg, #f0c98a, #d8b184);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  }
+
+  #hostBtn:hover, #joinBtn:hover, #aiBtn:hover, #joinConfirmBtn:hover {
+    transform: translateY(-2px) scale(1.03);
+    background: linear-gradient(145deg, #f7d59f, #e0bc8f);
+  }
+
+  #hostBtn:active, #joinBtn:active, #aiBtn:active, #joinConfirmBtn:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  #backBtn, #hostBackBtn, #joinBackBtn {
+    background: none;
+    border: none;
+    box-shadow: none;
+    padding: 4px 0;
+    font-size: clamp(0.95rem, 2.2vw, 1.1rem);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #d8b184;
+    cursor: pointer;
+  }
+
+  #hostScreen, #joinScreen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    height: 100dvh;
+    background: radial-gradient(circle at 50% 30%, #1a1a1a 0%, #000 70%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 24px;
+  }
+
+  #hostScreen.open, #joinScreen.open {
+    display: flex;
+  }
+
+  #hostScreenBox, #joinScreenBox {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(24px, 5vh, 48px);
+    text-align: center;
+    width: min(90vw, 320px);
+  }
+
+  #hostRoomLabel, #joinRoomLabel {
+    font-weight: 700;
+    font-size: clamp(1rem, 2.5vw, 1.3rem);
+    letter-spacing: 0.5px;
+    color: #d8b184;
+    margin: 0;
+  }
+
+  #roomIdDisplay {
+    font-weight: 700;
+    font-size: clamp(2.6rem, 10vw, 5rem);
+    letter-spacing: 4px;
+    background: linear-gradient(180deg, #ffffff 0%, #d8b184 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin: 0;
+  }
+
+  #roomIdInput {
+    width: 100%;
+    border: none;
+    border-radius: 18px;
+    padding: 16px 0;
+    font-size: clamp(1.8rem, 6vw, 2.6rem);
+    font-weight: 700;
+    letter-spacing: 8px;
+    text-align: center;
+    outline: none;
+  }
+
+  #profileLogoutBtn {
+    background: none;
+    border: none;
+    box-shadow: none;
+    padding: 4px 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #d8b184;
+    cursor: pointer;
+  }
+
+</style>
+</head>
+<body>
+<div id="landingScreen">
+  <div id="landingAvatar">👤</div>
+<div id="profileModal">
+  <div id="profileModalBox">
+    <div id="profileAvatarBig"></div>
+    <input id="usernameInput" type="text" maxlength="10" placeholder="Username">
+    <div id="profileModalButtons">
+      <button id="profileBackBtn">Back</button>
+      <button id="profileSaveBtn">Save</button>
+    </div>
+    <button id="profileLogoutBtn">Log out</button>
+  </div>
+</div>
+  <div id="landingCenter">
+    <div id="landingTitle">Dama King</div>
+    <button id="playButton" disabled>Play</button>
+  </div>
+</div>
+<div id="modeScreen">
+  <div id="modeButtons">
+    <button id="hostBtn">Host</button>
+    <button id="joinBtn">Join</button>
+    <button id="aiBtn">Play AI</button>
+    <button id="backBtn">Back</button>
+  </div>
+</div>
+<div id="hostScreen">
+  <div id="hostScreenBox">
+    <div id="hostRoomLabel">Room ID</div>
+    <div id="roomIdDisplay"></div>
+    <button id="hostBackBtn">Back</button>
+  </div>
+</div>
+<div id="joinScreen">
+  <div id="joinScreenBox">
+    <div id="joinRoomLabel">Enter Room ID</div>
+    <input id="roomIdInput" type="text" inputmode="numeric" placeholder="000">
+    <button id="joinConfirmBtn">Join</button>
+    <button id="joinBackBtn">Back</button>
+  </div>
+</div>
+<div id="wrap" class="hiddenWrap">
+  <div id="turnTimer">25</div>
+  <div id="board"></div>
+</div>
+<div id="winnerScreen">
+  <div id="confettiLeft"></div>
+  <div id="confettiRight"></div>
+  <div id="winnerCenter">
+    <div id="trophyIcon">🏆</div>
+    <div id="winnerName"></div>
+    <div id="winnerButtons">
+      <button id="rematchBtn">Rematch</button>
+      <button id="menuBtn">Menu</button>
+    </div>
+  </div>
+</div>
+<div id="chatBubble">💬</div>
+<div id="surrenderBubble">🏳️</div>
+<div id="drawBubble">🤝</div>
+<div id="confirmModal">
+  <div id="confirmModalBox">
+    <div id="confirmText">ARE YOU SURE?</div>
+    <div id="confirmLoading">
+      <div class="spinner"></div>
+    </div>
+    <div id="confirmButtons">
+      <button id="confirmYesBtn">YES</button>
+      <button id="confirmNoBtn">NO</button>
+    </div>
+    <button id="confirmCancelBtn">Cancel</button>
+  </div>
+</div>
+<div id="chatPage">
+  <div id="chatHeader">
+    <span>CHAT</span>
+    <span id="chatBack">✖️</span>
+  </div>
+  <div id="chatMessages"></div>
+  <div id="chatInputBar">
+    <input id="chatInput" type="text" placeholder="Type a message">
+    <button id="chatSend">Send</button>
+  </div>
+</div>
+<script>
+(function(){
+  const SIZE = 8;
+  const DIRS = [[-1,-1],[-1,1],[1,-1],[1,1]];
+  let board = [];
+  let current = 'black'; // black moves up (row decreasing), gray moves down
+  let selected = null;
+  let legalMoves = [];
+  let mandatoryPieces = [];
+  let chainActive = false;
+  let gameOver = false;
+  let isAIGame = false;
+  const ANIM_DURATION = 1.4;
+  const animStart = Date.now();
+
+  const TURN_TIME_LIMIT = 25;
+  let turnTimeLeft = TURN_TIME_LIMIT;
+  let turnTimerInterval = null;
+
+  function updateTurnTimerDisplay(){
+    const turnTimerEl = document.getElementById('turnTimer');
+    if (turnTimerEl) turnTimerEl.textContent = turnTimeLeft;
+  }
+
+  function startTurnTimer(){
+    clearInterval(turnTimerInterval);
+    turnTimeLeft = TURN_TIME_LIMIT;
+    updateTurnTimerDisplay();
+    turnTimerInterval = setInterval(() => {
+      turnTimeLeft--;
+      updateTurnTimerDisplay();
+      if (turnTimeLeft <= 0){
+        clearInterval(turnTimerInterval);
+        gameOver = true;
+        const winnerColor = current==='black' ? 'gray' : 'black';
+        showWinnerScreen(winnerColor);
+      }
+    }, 1000);
+  }
+
+  function stopTurnTimer(){
+    clearInterval(turnTimerInterval);
+  }
+
+  let audioCtx = null;
+  let moveBuffer = null;
+  let captureBuffer = null;
+
+  function getAudioContext(){
+    if (!audioCtx){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended'){
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function buildMoveBuffer(ctx){
+    const duration = 0.09;
+    const sampleRate = ctx.sampleRate;
+    const buffer = ctx.createBuffer(1, sampleRate * duration, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i=0; i<data.length; i++){
+      const t = i / sampleRate;
+      const env = Math.exp(-t * 40);
+      data[i] = Math.sin(2 * Math.PI * 620 * t) * env * 0.5;
+    }
+    return buffer;
+  }
+
+  function buildCaptureBuffer(ctx){
+    const duration = 0.22;
+    const sampleRate = ctx.sampleRate;
+    const buffer = ctx.createBuffer(1, sampleRate * duration, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i=0; i<data.length; i++){
+      const t = i / sampleRate;
+      const env = Math.exp(-t * 14);
+      const tone = Math.sin(2 * Math.PI * 180 * t) * 0.6;
+      const noise = (Math.random() * 2 - 1) * 0.4;
+      data[i] = (tone + noise) * env;
+    }
+    return buffer;
+  }
+
+  function preloadSounds(){
+    const ctx = getAudioContext();
+    if (!moveBuffer) moveBuffer = buildMoveBuffer(ctx);
+    if (!captureBuffer) captureBuffer = buildCaptureBuffer(ctx);
+  }
+
+  function playBuffer(buffer){
+    if (!buffer) return;
+    const ctx = getAudioContext();
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  }
+
+  function playMoveSound(){
+    playBuffer(moveBuffer);
+  }
+
+  function playCaptureSound(){
+    playBuffer(captureBuffer);
+  }
+
+
+  function inBounds(r,c){ return r>=0 && r<SIZE && c>=0 && c<SIZE; }
+
+  function initBoard(){
+    board = Array.from({length:SIZE}, () => Array(SIZE).fill(null));
+    for (let r=0;r<SIZE;r++){
+      for (let c=0;c<SIZE;c++){
+        if ((r+c)%2===1){
+          if (r<3) board[r][c] = {color:'gray', king:false};
+          else if (r>4) board[r][c] = {color:'black', king:false};
+        }
+      }
+    }
+  }
+
+  function getCaptures(r,c){
+    const piece = board[r][c];
+    const caps = [];
+    if (!piece) return caps;
+    if (piece.king){
+      for (const [dr,dc] of DIRS){
+        let step=1, foundEnemy=false, er=-1, ec=-1;
+        while(true){
+          const rr=r+dr*step, cc=c+dc*step;
+          if (!inBounds(rr,cc)) break;
+          const p = board[rr][cc];
+          if (!foundEnemy){
+            if (p===null){ step++; continue; }
+            if (p.color===piece.color) break;
+            foundEnemy=true; er=rr; ec=cc; step++;
+            continue;
+          } else {
+            if (p===null){
+              caps.push({toRow:rr, toCol:cc, capRow:er, capCol:ec});
+              step++; continue;
+            } else break;
+          }
+        }
+      }
+    } else {
+      for (const [dr,dc] of DIRS){
+        const mr=r+dr, mc=c+dc;
+        const lr=r+2*dr, lc=c+2*dc;
+        if (!inBounds(lr,lc)) continue;
+        const mid = inBounds(mr,mc) ? board[mr][mc] : null;
+        if (mid && mid.color!==piece.color && board[lr][lc]===null){
+          caps.push({toRow:lr, toCol:lc, capRow:mr, capCol:mc});
+        }
+      }
+    }
+    return caps;
+  }
+
+  function getSimpleMoves(r,c){
+    const piece = board[r][c];
+    const moves = [];
+    if (!piece) return moves;
+    if (piece.king){
+      for (const [dr,dc] of DIRS){
+        let step=1;
+        while(true){
+          const rr=r+dr*step, cc=c+dc*step;
+          if (!inBounds(rr,cc) || board[rr][cc]!==null) break;
+          moves.push({toRow:rr, toCol:cc});
+          step++;
+        }
+      }
+    } else {
+      const dir = piece.color==='black' ? -1 : 1;
+      for (const dc of [-1,1]){
+        const rr=r+dir, cc=c+dc;
+        if (inBounds(rr,cc) && board[rr][cc]===null) moves.push({toRow:rr, toCol:cc});
+      }
+    }
+    return moves;
+  }
+
+  function allCapturesFor(color){
+    const list = [];
+    for (let r=0;r<SIZE;r++) for (let c=0;c<SIZE;c++){
+      const p = board[r][c];
+      if (p && p.color===color){
+        const caps = getCaptures(r,c);
+        if (caps.length) list.push({r,c,caps});
+      }
+    }
+    return list;
+  }
+
+  function allSimpleFor(color){
+    const list = [];
+    for (let r=0;r<SIZE;r++) for (let c=0;c<SIZE;c++){
+      const p = board[r][c];
+      if (p && p.color===color){
+        const mv = getSimpleMoves(r,c);
+        if (mv.length) list.push({r,c,moves:mv});
+      }
+    }
+    return list;
+  }
+
+  function refreshMandatory(){
+    mandatoryPieces = allCapturesFor(current);
+  }
+
+  function tryPromote(r,c){
+    const piece = board[r][c];
+    if (!piece || piece.king) return false;
+    if ((piece.color==='black' && r===0) || (piece.color==='gray' && r===SIZE-1)){
+      piece.king = true;
+      return true;
+    }
+    return false;
+  }
+
+  function switchTurn(){
+    current = current==='black' ? 'gray' : 'black';
+    selected = null; legalMoves = []; chainActive = false;
+    refreshMandatory();
+    checkGameOver();
+    if (!gameOver){
+      startTurnTimer();
+      if (isAIGame && current==='gray'){
+        performAITurn();
+      }
+    }
+  }
+
+  function checkGameOver(){
+    const caps = allCapturesFor(current);
+    const simples = allSimpleFor(current);
+    if (caps.length===0 && simples.length===0){
+      gameOver = true;
+      const winnerColor = current==='black' ? 'gray' : 'black';
+      showWinnerScreen(winnerColor);
+    }
+  }
+
+  function selectPiece(r,c){
+    const piece = board[r][c];
+    if (!piece || piece.color!==current) return;
+    if (mandatoryPieces.length>0){
+      const entry = mandatoryPieces.find(m=>m.r===r && m.c===c);
+      if (!entry) return;
+      selected = {r,c};
+      legalMoves = entry.caps;
+    } else {
+      const mv = getSimpleMoves(r,c);
+      if (!mv.length) return;
+      selected = {r,c};
+      legalMoves = mv;
+    }
+    render();
+  }
+
+  function movePiece(dest){
+    const {r,c} = selected;
+    const piece = board[r][c];
+    const isCapture = dest.capRow!==undefined;
+    if (isCapture){ playCaptureSound(); } else { playMoveSound(); }
+    board[r][c] = null;
+    board[dest.toRow][dest.toCol] = piece;
+    if (isCapture){
+      board[dest.capRow][dest.capCol] = null;
+    }
+    const promoted = tryPromote(dest.toRow, dest.toCol);
+
+    if (isCapture && !promoted){
+      const further = getCaptures(dest.toRow, dest.toCol);
+      if (further.length){
+        selected = {r:dest.toRow, c:dest.toCol};
+        legalMoves = further;
+        chainActive = true;
+        render();
+        return;
+      }
+    }
+    switchTurn();
+    render();
+  }
+
+  function handleCellTap(r,c){
+    if (gameOver) return;
+    if (selected){
+      const mv = legalMoves.find(m=>m.toRow===r && m.toCol===c);
+      if (mv){ movePiece(mv); return; }
+      if (chainActive) return;
+    }
+    selectPiece(r,c);
+  }
+
+  function render(){
+    const boardEl = document.getElementById('board');
+    boardEl.innerHTML = '';
+    const mandatoryKeys = new Set(mandatoryPieces.map(m => m.r+','+m.c));
+    for (let r=0;r<SIZE;r++){
+      for (let c=0;c<SIZE;c++){
+        const cell = document.createElement('div');
+        cell.className = 'cell ' + (((r+c)%2===0) ? 'light' : 'dark');
+        if (selected && selected.r===r && selected.c===c) cell.classList.add('selected');
+
+        const piece = board[r][c];
+        if (piece){
+          const pEl = document.createElement('div');
+          const isMovable = mandatoryPieces.length>0 ? mandatoryKeys.has(r+','+c) : piece.color===current;
+          pEl.className = 'piece ' + piece.color + (piece.king ? ' king' : '') + (isMovable ? ' movable' : '');
+          if (isMovable){
+            const elapsed = ((Date.now() - animStart) / 1000) % ANIM_DURATION;
+            pEl.style.animationDelay = '-' + elapsed + 's';
+          }
+          cell.appendChild(pEl);
+        }
+
+        if (selected && legalMoves.some(m=>m.toRow===r && m.toCol===c)){
+          const dot = document.createElement('div');
+          dot.className = 'dot';
+          cell.appendChild(dot);
+        }
+
+        cell.addEventListener('click', () => handleCellTap(r,c));
+        boardEl.appendChild(cell);
+      }
+    }
+  }
+
+  function cloneBoard(b){
+    return b.map(row => row.map(cell => cell ? {color:cell.color, king:cell.king} : null));
+  }
+
+  function boardGetCaptures(b,r,c){
+    const piece = b[r][c];
+    const caps = [];
+    if (!piece) return caps;
+    if (piece.king){
+      for (const [dr,dc] of DIRS){
+        let step=1, foundEnemy=false, er=-1, ec=-1;
+        while(true){
+          const rr=r+dr*step, cc=c+dc*step;
+          if (!inBounds(rr,cc)) break;
+          const p = b[rr][cc];
+          if (!foundEnemy){
+            if (p===null){ step++; continue; }
+            if (p.color===piece.color) break;
+            foundEnemy=true; er=rr; ec=cc; step++;
+            continue;
+          } else {
+            if (p===null){
+              caps.push({toRow:rr, toCol:cc, capRow:er, capCol:ec});
+              step++; continue;
+            } else break;
+          }
+        }
+      }
+    } else {
+      for (const [dr,dc] of DIRS){
+        const mr=r+dr, mc=c+dc;
+        const lr=r+2*dr, lc=c+2*dc;
+        if (!inBounds(lr,lc)) continue;
+        const mid = inBounds(mr,mc) ? b[mr][mc] : null;
+        if (mid && mid.color!==piece.color && b[lr][lc]===null){
+          caps.push({toRow:lr, toCol:lc, capRow:mr, capCol:mc});
+        }
+      }
+    }
+    return caps;
+  }
+
+  function boardGetSimpleMoves(b,r,c){
+    const piece = b[r][c];
+    const moves = [];
+    if (!piece) return moves;
+    if (piece.king){
+      for (const [dr,dc] of DIRS){
+        let step=1;
+        while(true){
+          const rr=r+dr*step, cc=c+dc*step;
+          if (!inBounds(rr,cc) || b[rr][cc]!==null) break;
+          moves.push({toRow:rr, toCol:cc});
+          step++;
+        }
+      }
+    } else {
+      const dir = piece.color==='black' ? -1 : 1;
+      for (const dc of [-1,1]){
+        const rr=r+dir, cc=c+dc;
+        if (inBounds(rr,cc) && b[rr][cc]===null) moves.push({toRow:rr, toCol:cc});
+      }
+    }
+    return moves;
+  }
+
+  function boardAllCapturesFor(b,color){
+    const list = [];
+    for (let r=0;r<SIZE;r++) for (let c=0;c<SIZE;c++){
+      const p = b[r][c];
+      if (p && p.color===color){
+        const caps = boardGetCaptures(b,r,c);
+        if (caps.length) list.push({r,c,caps});
+      }
+    }
+    return list;
+  }
+
+  function boardAllSimpleFor(b,color){
+    const list = [];
+    for (let r=0;r<SIZE;r++) for (let c=0;c<SIZE;c++){
+      const p = b[r][c];
+      if (p && p.color===color){
+        const mv = boardGetSimpleMoves(b,r,c);
+        if (mv.length) list.push({r,c,moves:mv});
+      }
+    }
+    return list;
+  }
+
+  function boardTryPromote(b,r,c){
+    const piece = b[r][c];
+    if (!piece || piece.king) return false;
+    if ((piece.color==='black' && r===0) || (piece.color==='gray' && r===SIZE-1)){
+      piece.king = true;
+      return true;
+    }
+    return false;
+  }
+
+  function generateCaptureSequences(b, r, c, path){
+    const caps = boardGetCaptures(b, r, c);
+    if (!caps.length) return [path];
+    const sequences = [];
+    for (const cap of caps){
+      const nb = cloneBoard(b);
+      const piece = nb[r][c];
+      nb[r][c] = null;
+      nb[cap.toRow][cap.toCol] = piece;
+      nb[cap.capRow][cap.capCol] = null;
+      const step = {fromR:r, fromC:c, toRow:cap.toRow, toCol:cap.toCol, capRow:cap.capRow, capCol:cap.capCol};
+      const promoted = boardTryPromote(nb, cap.toRow, cap.toCol);
+      if (promoted){
+        sequences.push([...path, step]);
+      } else {
+        sequences.push(...generateCaptureSequences(nb, cap.toRow, cap.toCol, [...path, step]));
+      }
+    }
+    return sequences;
+  }
+
+  function generateFullMoves(b, color){
+    const captures = boardAllCapturesFor(b, color);
+    if (captures.length){
+      const sequences = [];
+      for (const entry of captures){
+        sequences.push(...generateCaptureSequences(b, entry.r, entry.c, []));
+      }
+      return sequences;
+    }
+    const simples = boardAllSimpleFor(b, color);
+    const moves = [];
+    for (const entry of simples){
+      for (const mv of entry.moves){
+        moves.push([{fromR:entry.r, fromC:entry.c, toRow:mv.toRow, toCol:mv.toCol}]);
+      }
+    }
+    return moves;
+  }
+
+  function applyFullMove(b, sequence){
+    const nb = cloneBoard(b);
+    for (const step of sequence){
+      const piece = nb[step.fromR][step.fromC];
+      nb[step.fromR][step.fromC] = null;
+      nb[step.toRow][step.toCol] = piece;
+      if (step.capRow!==undefined){
+        nb[step.capRow][step.capCol] = null;
+      }
+    }
+    const last = sequence[sequence.length-1];
+    boardTryPromote(nb, last.toRow, last.toCol);
+    return nb;
+  }
+
+  function evaluateBoard(b, color){
+    let score = 0;
+    for (let r=0;r<SIZE;r++){
+      for (let c=0;c<SIZE;c++){
+        const p = b[r][c];
+        if (!p) continue;
+        let val = p.king ? 5.5 : 3;
+        if (!p.king){
+          val += (p.color==='black' ? (SIZE-1-r) : r) * 0.08;
+        }
+        val += (3.5 - Math.abs(c-3.5)) * 0.03;
+        if (r===0 || r===SIZE-1 || c===0 || c===SIZE-1) val -= 0.05;
+        score += (p.color===color) ? val : -val;
+      }
+    }
+    const opp = color==='black' ? 'gray' : 'black';
+    const myMobility = generateFullMoves(b, color).length;
+    const oppMobility = generateFullMoves(b, opp).length;
+    score += (myMobility - oppMobility) * 0.04;
+    return score;
+  }
+
+  function minimaxSearch(b, depth, alpha, beta, maximizing, aiColor, humanColor){
+    const color = maximizing ? aiColor : humanColor;
+    const moves = generateFullMoves(b, color);
+    if (moves.length===0){
+      return maximizing ? (-1000 + depth) : (1000 - depth);
+    }
+    if (depth===0){
+      return evaluateBoard(b, aiColor);
+    }
+    if (maximizing){
+      let best = -Infinity;
+      for (const seq of moves){
+        const nb = applyFullMove(b, seq);
+        const val = minimaxSearch(nb, depth-1, alpha, beta, false, aiColor, humanColor);
+        if (val > best) best = val;
+        if (val > alpha) alpha = val;
+        if (beta <= alpha) break;
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for (const seq of moves){
+        const nb = applyFullMove(b, seq);
+        const val = minimaxSearch(nb, depth-1, alpha, beta, true, aiColor, humanColor);
+        if (val < best) best = val;
+        if (val < beta) beta = val;
+        if (beta <= alpha) break;
+      }
+      return best;
+    }
+  }
+
+  function shuffleArray(arr){
+    for (let i=arr.length-1; i>0; i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]] = [arr[j],arr[i]];
+    }
+    return arr;
+  }
+
+  function chooseAIMove(b, color){
+    const humanColor = color==='black' ? 'gray' : 'black';
+    let moves = generateFullMoves(b, color);
+    if (!moves.length) return null;
+    moves = shuffleArray(moves.slice());
+    const depth = 4 + Math.floor(Math.random()*3);
+    const styleJitter = (Math.random() - 0.5) * 0.4;
+    const scored = moves.map(seq => {
+      const nb = applyFullMove(b, seq);
+      const positional = minimaxSearch(nb, depth-1, -Infinity, Infinity, false, color, humanColor);
+      const noise = Math.random() * 0.2;
+      const chainBonus = (seq.length - 1) * styleJitter;
+      return {seq, val: positional + noise + chainBonus};
+    });
+    scored.sort((a,z) => z.val - a.val);
+    const best = scored[0].val;
+    const topCandidates = scored.filter(s => (best - s.val) < 0.35);
+    return topCandidates[Math.floor(Math.random()*topCandidates.length)].seq;
+  }
+
+  function performAIStep(sequence, idx){
+    if (gameOver) return;
+    if (idx >= sequence.length){
+      switchTurn();
+      render();
+      return;
+    }
+    const step = sequence[idx];
+    const piece = board[step.fromR][step.fromC];
+    const isCapture = step.capRow !== undefined;
+    if (isCapture){ playCaptureSound(); } else { playMoveSound(); }
+    board[step.fromR][step.fromC] = null;
+    board[step.toRow][step.toCol] = piece;
+    if (isCapture){
+      board[step.capRow][step.capCol] = null;
+    }
+    tryPromote(step.toRow, step.toCol);
+    render();
+    setTimeout(() => performAIStep(sequence, idx+1), isCapture ? 420 : 300);
+  }
+
+  function performAITurn(){
+    if (gameOver) return;
+    setTimeout(() => {
+      if (gameOver) return;
+      const sequence = chooseAIMove(board, 'gray');
+      if (!sequence || !sequence.length) return;
+      performAIStep(sequence, 0);
+    }, 500 + Math.random()*400);
+  }
+
+  initBoard();
+  refreshMandatory();
+  render();
+
+  const chatBubble = document.getElementById('chatBubble');
+  const chatPage = document.getElementById('chatPage');
+  const chatBack = document.getElementById('chatBack');
+  const chatMessages = document.getElementById('chatMessages');
+  const chatInput = document.getElementById('chatInput');
+  const chatSend = document.getElementById('chatSend');
+
+  chatBubble.addEventListener('click', () => {
+    chatPage.classList.add('open');
+  });
+
+  chatBack.addEventListener('click', () => {
+    chatPage.classList.remove('open');
+  });
+
+  function sendChatMessage(){
+    const text = chatInput.value.trim();
+    if (!text) return;
+    const msg = document.createElement('div');
+    msg.className = 'chatMsg me';
+    msg.textContent = text;
+    chatMessages.appendChild(msg);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    chatInput.value = '';
+  }
+
+  chatSend.addEventListener('click', sendChatMessage);
+  chatInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') sendChatMessage();
+  });
+
+  const landingScreen = document.getElementById('landingScreen');
+  const playButton = document.getElementById('playButton');
+  const gameWrap = document.getElementById('wrap');
+
+  const modeScreen = document.getElementById('modeScreen');
+  const hostBtn = document.getElementById('hostBtn');
+  const joinBtn = document.getElementById('joinBtn');
+  const aiBtn = document.getElementById('aiBtn');
+  const backBtn = document.getElementById('backBtn');
+  const hostScreen = document.getElementById('hostScreen');
+  const roomIdDisplay = document.getElementById('roomIdDisplay');
+  const hostBackBtn = document.getElementById('hostBackBtn');
+  const joinScreen = document.getElementById('joinScreen');
+  const roomIdInput = document.getElementById('roomIdInput');
+  const joinBackBtn = document.getElementById('joinBackBtn');
+  const joinConfirmBtn = document.getElementById('joinConfirmBtn');
+
+  function startMatch(){
+    preloadSounds();
+    modeScreen.classList.remove('open');
+    gameWrap.classList.remove('hiddenWrap');
+    gameWrap.classList.add('fadeIn');
+    startTurnTimer();
+  }
+
+  playButton.addEventListener('click', () => {
+    isAIGame = false;
+    landingScreen.classList.add('hidden');
+    modeScreen.classList.add('open');
+  });
+
+  function generateRoomId(){
+    let id;
+    do {
+      id = Math.floor(Math.random()*900) + 100;
+    } while (id === 666);
+    return id;
+  }
+
+  hostBtn.addEventListener('click', () => {
+    roomIdDisplay.textContent = generateRoomId();
+    modeScreen.classList.remove('open');
+    hostScreen.classList.add('open');
+  });
+  joinBtn.addEventListener('click', () => {
+    roomIdInput.value = '';
+    modeScreen.classList.remove('open');
+    joinScreen.classList.add('open');
+  });
+  aiBtn.addEventListener('click', () => { isAIGame = true; startMatch(); });
+
+  hostBackBtn.addEventListener('click', () => {
+    hostScreen.classList.remove('open');
+    modeScreen.classList.add('open');
+  });
+  joinBackBtn.addEventListener('click', () => {
+    joinScreen.classList.remove('open');
+    modeScreen.classList.add('open');
+  });
+  roomIdInput.addEventListener('input', () => {
+    roomIdInput.value = roomIdInput.value.replace(/\D/g, '').slice(0, 3);
+  });
+
+  joinConfirmBtn.addEventListener('click', () => {
+    joinScreen.classList.remove('open');
+    startMatch();
+  });
+
+  backBtn.addEventListener('click', () => {
+    modeScreen.classList.remove('open');
+    landingScreen.classList.remove('hidden');
+  });
+
+  const landingAvatar = document.getElementById('landingAvatar');
+  const profileModal = document.getElementById('profileModal');
+  const profileAvatarBig = document.getElementById('profileAvatarBig');
+  const usernameInput = document.getElementById('usernameInput');
+  const profileSaveBtn = document.getElementById('profileSaveBtn');
+  const profileBackBtn = document.getElementById('profileBackBtn');
+  let username = 'Player';
+
+  const LOGIN_PAGE = 'index.html';
+  let damaSession = null;
+  try { damaSession = JSON.parse(sessionStorage.getItem('damaSession')); } catch (e) {}
+  const urlUser = new URLSearchParams(window.location.search).get('user');
+  const sessionName = (damaSession && damaSession.username) || urlUser;
+  if (!sessionName){
+    window.location.replace(LOGIN_PAGE);
+  } else {
+    username = sessionName.slice(0, 10);
+    playButton.disabled = false;
+  }
+
+  document.getElementById('profileLogoutBtn').addEventListener('click', () => {
+    try { sessionStorage.removeItem('damaSession'); } catch (e) {}
+    window.location.href = LOGIN_PAGE;
+  });
+
+  function updateAvatarLetter(){
+    const val = usernameInput.value.trim();
+    const letter = val.length ? val.charAt(0).toUpperCase() : '';
+    profileAvatarBig.textContent = letter;
+  }
+
+  landingAvatar.addEventListener('click', () => {
+    usernameInput.value = username === 'Player' ? '' : username;
+    updateAvatarLetter();
+    profileModal.classList.add('open');
+  });
+
+  usernameInput.addEventListener('input', () => {
+    if (usernameInput.value.length > 10){
+      usernameInput.value = usernameInput.value.slice(0, 10);
+    }
+    updateAvatarLetter();
+  });
+
+  profileSaveBtn.addEventListener('click', () => {
+    const val = usernameInput.value.trim();
+    username = val.length ? val.slice(0, 10) : 'Player';
+    playButton.disabled = !val.length;
+    profileModal.classList.remove('open');
+  });
+
+  profileBackBtn.addEventListener('click', () => {
+    profileModal.classList.remove('open');
+  });
+
+  const winnerScreen = document.getElementById('winnerScreen');
+  const winnerName = document.getElementById('winnerName');
+  const confettiLeft = document.getElementById('confettiLeft');
+  const confettiRight = document.getElementById('confettiRight');
+  const rematchBtn = document.getElementById('rematchBtn');
+  const menuBtn = document.getElementById('menuBtn');
+  const confettiColors = ['#f0c98a', '#d8b184', '#ffffff', '#2b6cf6', '#e0bc8f'];
+
+  function spawnConfettiBurst(container, direction){
+    for (let i=0; i<25; i++){
+      const piece = document.createElement('div');
+      piece.className = 'confettiPiece';
+      const angle = direction==='left' ? (Math.random()*60 + 20) : (Math.random()*60 + 100);
+      const distance = 200 + Math.random()*260;
+      const rad = angle * Math.PI/180;
+      const tx = Math.cos(rad) * distance;
+      const ty = -Math.sin(rad) * distance;
+      piece.style.setProperty('--tx', tx + 'px');
+      piece.style.setProperty('--ty', ty + 'px');
+      piece.style.setProperty('--rot', (Math.random()*720-360) + 'deg');
+      piece.style.background = confettiColors[Math.floor(Math.random()*confettiColors.length)];
+      piece.style.animationDelay = (Math.random()*0.3) + 's';
+      container.appendChild(piece);
+      setTimeout(() => piece.remove(), 2000);
+    }
+  }
+
+  function showWinnerScreen(winnerColor){
+    stopTurnTimer();
+    winnerName.textContent = winnerColor==='black' ? username : 'Gray';
+    winnerScreen.classList.add('open');
+    spawnConfettiBurst(confettiLeft, 'left');
+    spawnConfettiBurst(confettiRight, 'right');
+  }
+
+  function resetGame(){
+    initBoard();
+    current = 'black';
+    selected = null;
+    legalMoves = [];
+    mandatoryPieces = [];
+    chainActive = false;
+    gameOver = false;
+    refreshMandatory();
+    render();
+  }
+
+  rematchBtn.addEventListener('click', () => {
+    winnerScreen.classList.remove('open');
+    resetGame();
+    startTurnTimer();
+  });
+
+  menuBtn.addEventListener('click', () => {
+    winnerScreen.classList.remove('open');
+    resetGame();
+    stopTurnTimer();
+    gameWrap.classList.add('hiddenWrap');
+    gameWrap.classList.remove('fadeIn');
+    landingScreen.classList.remove('hidden');
+  });
+
+  const surrenderBubble = document.getElementById('surrenderBubble');
+  const drawBubble = document.getElementById('drawBubble');
+  const confirmModal = document.getElementById('confirmModal');
+  const confirmText = document.getElementById('confirmText');
+  const confirmButtons = document.getElementById('confirmButtons');
+  const confirmYesBtn = document.getElementById('confirmYesBtn');
+  const confirmNoBtn = document.getElementById('confirmNoBtn');
+  const confirmLoading = document.getElementById('confirmLoading');
+  const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+  let confirmMode = null;
+
+  function openConfirmModal(mode){
+    confirmMode = mode;
+    confirmText.textContent = mode==='surrender' ? 'ARE YOU SURE?' : 'REQUEST DRAW?';
+    confirmText.style.display = 'block';
+    confirmButtons.style.display = 'flex';
+    confirmLoading.style.display = 'none';
+    confirmCancelBtn.style.display = 'none';
+    confirmModal.classList.add('open');
+    gameWrap.classList.add('blurred');
+  }
+
+  function closeConfirmModal(){
+    confirmModal.classList.remove('open');
+    gameWrap.classList.remove('blurred');
+  }
+
+  surrenderBubble.addEventListener('click', () => openConfirmModal('surrender'));
+  drawBubble.addEventListener('click', () => openConfirmModal('draw'));
+
+  confirmNoBtn.addEventListener('click', closeConfirmModal);
+
+  confirmYesBtn.addEventListener('click', () => {
+    if (confirmMode === 'draw'){
+      confirmText.style.display = 'none';
+      confirmButtons.style.display = 'none';
+      confirmText.textContent = 'Requesting';
+      confirmText.style.display = 'block';
+      confirmLoading.style.display = 'flex';
+      confirmCancelBtn.style.display = 'block';
+    } else {
+      closeConfirmModal();
+      gameOver = true;
+      const winnerColor = current==='black' ? 'gray' : 'black';
+      showWinnerScreen(winnerColor);
+    }
+  });
+
+  confirmCancelBtn.addEventListener('click', closeConfirmModal);
+})();
+</script>
+</body>
+</html>
