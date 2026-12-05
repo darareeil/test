@@ -501,7 +501,7 @@ function startConnection(){
    FB.db.ref("presence/"+FB.uid+"/lastSeen").onDisconnect().set(TS());
    sess.set(true);
    if(everOn&&lost){toast("Back online");lost=false}
-   everOn=true;heartbeat();
+   everOn=true;heartbeat();syncProfile();
    if(S.active)markSeen(S.active);
   }else if(everOn){
    if(!lost)toast("Connection lost. Messages will send when you're back online.");
@@ -778,8 +778,8 @@ function renderProfile(){
  $("profName").textContent=u?"@"+u:"No username set";
 }
 function openProfile(){pendingPhoto=null;$("profInput").value=S.profile.username;$("profMsg").textContent="";renderProfile();$("profileModal").classList.add("open");setTimeout(function(){$("profInput").focus()},50)}
-function claimUsername(v){ // unique username claim: transaction on /usernames/{name}
- var old=S.profile.username;
+function claimUsername(v,prev){ // unique username claim: transaction on /usernames/{name}
+ var old=prev!==undefined?prev:S.profile.username;
  return FB.db.ref("usernames/"+unKey(v)).transaction(function(cur){return(cur===null||cur===FB.uid)?FB.uid:undefined}).then(function(r){
   if(!r.committed)return false;
   var up={};up["users/"+FB.uid+"/username"]=v;up["users/"+FB.uid+"/updated"]=TS();
@@ -798,13 +798,32 @@ function saveProfile(){
  if(!v||!unKey(v)){$("profMsg").textContent="Please enter a username.";return}
  var nameChanged=v!==S.profile.username,photoChanged=!!pendingPhoto;
  if(!FB.uid){applyProfile(v,nameChanged,photoChanged);return}
- if(!FB.online){$("profMsg").textContent="You're offline. Try again when connected.";return}
  saving=true;$("profSave").disabled=true;$("profMsg").textContent="";
- (nameChanged?claimUsername(v):Promise.resolve(true)).then(function(ok){
-  if(!ok){$("profMsg").textContent="That username is already taken.";return}
-  if(photoChanged)return FB.db.ref("users/"+FB.uid+"/photo").set(pendingPhoto).then(function(){applyProfile(v,nameChanged,photoChanged)});
+ var work=(nameChanged?claimUsername(v):Promise.resolve(true)).then(function(ok){
+  if(!ok)return "taken";
+  if(photoChanged)return FB.db.ref("users/"+FB.uid+"/photo").set(pendingPhoto).then(function(){return "ok"});
+  return "ok";
+ });
+ var wait=new Promise(function(res){setTimeout(function(){res("slow")},8000)});
+ Promise.race([work,wait]).then(function(r){
+  if(r==="taken"){$("profMsg").textContent="That username is already taken.";return}
+  if(r==="ok"){applyProfile(v,nameChanged,photoChanged);return}
+  // server is slow or not reachable yet: save on this device now and sync automatically when connected
+  var p=S.profile;if(!p.sync)p.oldName=p.username;
+  p.sync=true;p.syncPhoto=p.syncPhoto||photoChanged;
   applyProfile(v,nameChanged,photoChanged);
+  toast("Saved on this device. It will sync when you're back online.");
  }).catch(function(){$("profMsg").textContent="Could not reach the server. Try again."}).then(function(){saving=false;$("profSave").disabled=false});
+}
+function syncProfile(){ // pushes a profile saved while the server was unreachable
+ var p=S.profile;if(!FB.uid||!p.sync)return;
+ var v=p.username,photo=p.syncPhoto,prev=p.oldName||"",jobs=[];
+ p.sync=false;p.syncPhoto=false;delete p.oldName;save();
+ if(v)jobs.push(claimUsername(v,prev).then(function(ok){
+  if(!ok){p.username="";save();renderProfile();toast("Your username was taken. Please choose a new one.")}
+ }));
+ if(photo&&p.photo)jobs.push(FB.db.ref("users/"+FB.uid+"/photo").set(p.photo));
+ Promise.all(jobs).catch(function(){p.sync=true;p.syncPhoto=photo||p.syncPhoto;p.oldName=prev;save()});
 }
 $("hamBtn").onclick=openProfile;$("profSave").onclick=saveProfile;
 $("profCancel").onclick=function(){$("profileModal").classList.remove("open")};
