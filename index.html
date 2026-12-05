@@ -480,11 +480,15 @@ function boot(){
  S.uid=FB.uid;save();
  S.contacts.forEach(function(c){watchPresence(c)});
  startConnection();watchChats();
- if(S.profile.username){
-  claimUsername(S.profile.username).then(function(ok){
+ FB.db.ref("users/"+FB.uid).once("value").then(function(s){
+  var u=s.val()||{};
+  if(!S.profile.username&&u.username)S.profile.username=u.username;
+  if(!S.profile.photo&&u.photo)S.profile.photo=u.photo;
+  save();renderProfile();
+  if(S.profile.username)return claimUsername(S.profile.username).then(function(ok){
    if(!ok){S.profile.username="";save();renderProfile();toast("Your username was taken. Please choose a new one.")}
-  }).catch(function(){});
- }
+  });
+ }).catch(function(){});
  if(S.active&&byId(S.active))attachChat(S.active);
 }
 function startConnection(){
@@ -766,13 +770,14 @@ $("newCancel").onclick=function(){$("newModal").classList.remove("open")};
 $("newName").addEventListener("input",renderFind);
 $("newName").addEventListener("keydown",function(e){if(e.key==="Enter"){var f=$("findResults").querySelector(".conv");if(f)f.click()}});
 /* ===== Profile: view info and set or update username ===== */
+var pendingPhoto=null,saving=false; // photo picked but not saved yet
 function renderProfile(){
- var u=S.profile.username,av=$("profAv");
- if(S.profile.photo){av.textContent="";av.style.background='url("'+S.profile.photo+'") center/cover'}
+ var u=S.profile.username,av=$("profAv"),ph=pendingPhoto||S.profile.photo;
+ if(ph){av.textContent="";av.style.background='url("'+ph+'") center/cover'}
  else{av.textContent=u?u.charAt(0).toUpperCase():"?";av.style.background="var(--grad)"}
  $("profName").textContent=u?"@"+u:"No username set";
 }
-function openProfile(){$("profInput").value=S.profile.username;$("profMsg").textContent="";renderProfile();$("profileModal").classList.add("open");setTimeout(function(){$("profInput").focus()},50)}
+function openProfile(){pendingPhoto=null;$("profInput").value=S.profile.username;$("profMsg").textContent="";renderProfile();$("profileModal").classList.add("open");setTimeout(function(){$("profInput").focus()},50)}
 function claimUsername(v){ // unique username claim: transaction on /usernames/{name}
  var old=S.profile.username;
  return FB.db.ref("usernames/"+unKey(v)).transaction(function(cur){return(cur===null||cur===FB.uid)?FB.uid:undefined}).then(function(r){
@@ -782,16 +787,24 @@ function claimUsername(v){ // unique username claim: transaction on /usernames/{
   return FB.db.ref().update(up).then(function(){return true});
  });
 }
-function applyUsername(v){
- S.profile.username=v;save();$("profInput").value=v;$("profMsg").textContent="";renderProfile();$("profileModal").classList.remove("open");toast("Username saved");
+function applyProfile(v,nameChanged,photoChanged){
+ S.profile.username=v;if(photoChanged){S.profile.photo=pendingPhoto;pendingPhoto=null}
+ save();$("profInput").value=v;$("profMsg").textContent="";renderProfile();$("profileModal").classList.remove("open");
+ toast(nameChanged&&photoChanged?"Profile saved":photoChanged?"Profile picture updated":"Username saved");
 }
 function saveProfile(){
+ if(saving)return;
  var v=$("profInput").value.trim().replace(/^@/,"").toLowerCase();
  if(!v||!unKey(v)){$("profMsg").textContent="Please enter a username.";return}
- if(!FB.uid||v===S.profile.username){applyUsername(v);return}
- claimUsername(v).then(function(ok){
-  if(ok)applyUsername(v);else $("profMsg").textContent="That username is already taken.";
- }).catch(function(){$("profMsg").textContent="Could not reach the server. Try again."});
+ var nameChanged=v!==S.profile.username,photoChanged=!!pendingPhoto;
+ if(!FB.uid){applyProfile(v,nameChanged,photoChanged);return}
+ if(!FB.online){$("profMsg").textContent="You're offline. Try again when connected.";return}
+ saving=true;$("profSave").disabled=true;$("profMsg").textContent="";
+ (nameChanged?claimUsername(v):Promise.resolve(true)).then(function(ok){
+  if(!ok){$("profMsg").textContent="That username is already taken.";return}
+  if(photoChanged)return FB.db.ref("users/"+FB.uid+"/photo").set(pendingPhoto).then(function(){applyProfile(v,nameChanged,photoChanged)});
+  applyProfile(v,nameChanged,photoChanged);
+ }).catch(function(){$("profMsg").textContent="Could not reach the server. Try again."}).then(function(){saving=false;$("profSave").disabled=false});
 }
 $("hamBtn").onclick=openProfile;$("profSave").onclick=saveProfile;
 $("profCancel").onclick=function(){$("profileModal").classList.remove("open")};
@@ -807,7 +820,7 @@ $("profFile").onchange=function(e){
  r.onload=function(){var im=new Image();
   im.onload=function(){var n=256,cv=document.createElement("canvas"),side=Math.min(im.width,im.height);cv.width=cv.height=n;
    cv.getContext("2d").drawImage(im,(im.width-side)/2,(im.height-side)/2,side,side,0,0,n,n);
-   S.profile.photo=cv.toDataURL("image/jpeg",0.85);save();renderProfile();toast("Profile picture updated")};
+   pendingPhoto=cv.toDataURL("image/jpeg",0.85);renderProfile()};
   im.onerror=function(){toast("That image could not be read.")};im.src=r.result};
  r.readAsDataURL(f);
 };
