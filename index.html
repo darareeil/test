@@ -222,7 +222,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
    write queue + automatic resync after reconnect. Best fit for chat.
 
    DATA MODEL
-   /usernames/{username}            -> uid                (unique claim, lowercase)
+   /usernames/{username}            -> uid                (unique claim, any characters, stored URL-encoded as the key)
    /users/{uid}                     -> {username, updated}
    /presence/{uid}/sessions/{sid}   -> true               (one node per open tab/device)
    /presence/{uid}/lastSeen         -> server timestamp   (written by onDisconnect)
@@ -289,7 +289,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       ".read": "auth != null",
       "$name": {
        ".write": "auth != null && (!data.exists() || data.val() === auth.uid)",
-       ".validate": "$name.matches(/^[a-z0-9_.]{3,20}$/) && newData.val() === auth.uid"
+       ".validate": "newData.val() === auth.uid"
       }
      },
      "users": { "$uid": { ".read": "auth != null", ".write": "auth != null && auth.uid === $uid" } },
@@ -383,6 +383,8 @@ function dayLabel(t){var d=new Date(t),n=new Date(),y=new Date(n.getTime()-864e5
 function short(t){var d=new Date(t),n=new Date();if(d.toDateString()===n.toDateString())return hm(t);
  if(n-d<6048e5)return d.toLocaleDateString([],{weekday:"short"});return d.toLocaleDateString([],{month:"short",day:"numeric"})}
 function size(b){return b<1024?b+" B":b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(1)+" MB"}
+function unKey(n){try{return encodeURIComponent(n).replace(/[.!'()*~]/g,function(ch){return "%"+ch.charCodeAt(0).toString(16).toUpperCase()})}catch(e){return ""}} // any username -> safe database key
+function unName(k){try{return decodeURIComponent(k)}catch(e){return k}}
 function byId(id){return S.contacts.filter(function(c){return c.id===id})[0]}
 function last(id){var a=S.messages[id]||[],m=a[a.length-1],c=byId(id),x=c&&c.meta;return x&&(!m||x.t>m.t)?x:m}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove("show")},2600)}
@@ -741,10 +743,10 @@ function renderFind(){
  if(!FB.uid){box.appendChild(el("div","empty",fbOk()?"Connecting…":"Firebase is not configured."));return}
  box.appendChild(el("div","empty","Searching…"));
  findT=setTimeout(function(){
-  FB.db.ref("usernames").orderByKey().startAt(q).endAt(q+"\uf8ff").limitToFirst(20).once("value").then(function(s){
+  FB.db.ref("usernames").orderByKey().startAt(unKey(q)).endAt(unKey(q)+"\uf8ff").limitToFirst(20).once("value").then(function(s){
    if(seq!==findSeq)return; // a newer keystroke already replaced this search
    box.textContent="";var hits=[];
-   s.forEach(function(x){if(x.val()!==FB.uid)hits.push({id:x.val(),name:x.key})});
+   s.forEach(function(x){if(x.val()!==FB.uid)hits.push({id:x.val(),name:unName(x.key)})});
    if(!hits.length){box.appendChild(el("div","empty","No users found with that username."));return}
    hits.forEach(function(h){
     var c=byId(h.id)||{id:h.id,name:h.name,color:colorFor(h.id),online:false};
@@ -773,10 +775,10 @@ function renderProfile(){
 function openProfile(){$("profInput").value=S.profile.username;$("profMsg").textContent="";renderProfile();$("profileModal").classList.add("open");setTimeout(function(){$("profInput").focus()},50)}
 function claimUsername(v){ // unique username claim: transaction on /usernames/{name}
  var old=S.profile.username;
- return FB.db.ref("usernames/"+v).transaction(function(cur){return(cur===null||cur===FB.uid)?FB.uid:undefined}).then(function(r){
+ return FB.db.ref("usernames/"+unKey(v)).transaction(function(cur){return(cur===null||cur===FB.uid)?FB.uid:undefined}).then(function(r){
   if(!r.committed)return false;
   var up={};up["users/"+FB.uid+"/username"]=v;up["users/"+FB.uid+"/updated"]=TS();
-  if(old&&old!==v)up["usernames/"+old]=null;
+  if(old&&old!==v)up["usernames/"+unKey(old)]=null;
   return FB.db.ref().update(up).then(function(){return true});
  });
 }
@@ -785,7 +787,7 @@ function applyUsername(v){
 }
 function saveProfile(){
  var v=$("profInput").value.trim().replace(/^@/,"").toLowerCase();
- if(!/^[A-Za-z0-9_.]{3,20}$/.test(v)){$("profMsg").textContent="Use 3-20 letters, numbers, underscores or periods.";return}
+ if(!v||!unKey(v)){$("profMsg").textContent="Please enter a username.";return}
  if(!FB.uid||v===S.profile.username){applyUsername(v);return}
  claimUsername(v).then(function(ok){
   if(ok)applyUsername(v);else $("profMsg").textContent="That username is already taken.";
