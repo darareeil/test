@@ -114,6 +114,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .prof-plus:hover{filter:brightness(.92)}
 .form-msg{min-height:18px;margin-top:6px;font-size:13px;color:#e41e3f}
 .find-results{margin-top:10px;max-height:240px;overflow-y:auto}
+.find-label{font-size:12px;font-weight:700;color:var(--muted);padding:6px 8px 2px;text-transform:uppercase;letter-spacing:.04em}
+.find-row{display:flex;align-items:center;gap:6px}.find-row .conv{flex:1;min-width:0}
+.find-add{flex-shrink:0;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:600;background:var(--soft);color:var(--text)}
+.find-add:hover{filter:brightness(.95)}.find-add.on{background:rgba(0,132,255,.15);color:var(--blue)}
 .modal .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .btn{padding:9px 16px;border-radius:8px;font-weight:600;font-size:14px;background:var(--soft)}
 .btn.pri{background:var(--blue);color:#fff}
@@ -232,6 +236,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
                                         lastName,unread,clearedAt,hidden}   (sidebar index)
    /receipts/{cid}/{uid}            -> {delivered,seen}   (read pointers, one per user)
    /typing/{cid}/{uid}              -> true               (removed by onDisconnect)
+   /friends/{uid}/{peerUid}         -> {name,t}           (your own friends list, private to you)
    cid = the two uids sorted and joined with "_"  (same id on both devices, no lookup needed)
 
    SYNCHRONIZATION LOGIC
@@ -313,7 +318,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
      "typing": { "$cid": {
       ".read": "auth != null && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))",
       "$uid": { ".write": "auth != null && auth.uid === $uid && ($cid.beginsWith(auth.uid + '_') || $cid.endsWith('_' + auth.uid))" }
-     } }
+     } },
+     "friends": { "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": "auth != null && auth.uid === $uid" } }
     }
    }
 
@@ -479,7 +485,7 @@ function boot(){
  if(S.uid&&S.uid!==FB.uid){S.contacts=[];S.messages={};if(S.active)closeChat()}
  S.uid=FB.uid;save();
  S.contacts.forEach(function(c){watchPresence(c)});
- startConnection();watchChats();
+ startConnection();watchChats();watchFriends();
  FB.db.ref("users/"+FB.uid).once("value").then(function(s){
   var u=s.val()||{};
   if(!S.profile.username&&u.username)S.profile.username=u.username;
@@ -739,36 +745,63 @@ function applyTheme(){document.documentElement.setAttribute("data-theme",S.theme
 
 /* ===== Find user modal (searches the Firebase username directory) ===== */
 function openNew(){$("newName").value="";renderFind();$("newModal").classList.add("open");setTimeout(function(){$("newName").focus()},50)}
-var findT=0,findSeq=0;
+var findT=0,findSeq=0,FR={};
+function watchFriends(){ // your friends list, kept live from /friends/{me}
+ var ref=FB.db.ref("friends/"+FB.uid);
+ function put(s){FR[s.key]=s.val()||{};findRefresh()}
+ ref.on("child_added",put);ref.on("child_changed",put);
+ ref.on("child_removed",function(s){delete FR[s.key];findRefresh()});
+}
+function findRefresh(){if($("newModal").classList.contains("open")&&!$("newName").value.trim())renderFind()}
+function findRow(h,seq,box){ // one result: tap the row to chat, tap the button to add/remove a friend
+ var c=byId(h.id)||{id:h.id,name:h.name,color:colorFor(h.id),online:false};
+ var row=el("div","find-row"),b=el("button","conv");b.type="button";b.appendChild(avatar(c));
+ var meta=el("div","meta");meta.appendChild(el("div","nm",c.name));var pv=el("div","pv",c.online?"Active now":"Offline");meta.appendChild(pv);
+ b.appendChild(meta);b.onclick=function(){$("newModal").classList.remove("open");ensureContact(h.id,h.name);save();openChat(h.id)};
+ var f=el("button","find-add");f.type="button";
+ function paint(){var on=!!FR[h.id];f.textContent=on?"✓ Friends":"+ Add friend";f.classList.toggle("on",on);f.title=on?"Remove from friends":"Add as friend"}
+ paint();
+ f.onclick=function(ev){
+  ev.stopPropagation();if(!FB.uid){toast("Connecting… please try again in a moment.");return}
+  var was=!!FR[h.id];
+  if(was)delete FR[h.id];else FR[h.id]={name:h.name};paint();
+  (was?FB.db.ref("friends/"+FB.uid+"/"+h.id).remove():FB.db.ref("friends/"+FB.uid+"/"+h.id).set({name:h.name,t:TS()})).then(function(){
+   toast(was?h.name+" removed from friends":h.name+" added as a friend")
+  }).catch(function(){if(was)FR[h.id]={name:h.name};else delete FR[h.id];paint();toast("Could not update friends. Try again.")});
+ };
+ row.appendChild(b);row.appendChild(f);box.appendChild(row);
+ if(c.online)return;
+ FB.db.ref("presence/"+h.id+"/sessions").once("value").then(function(p){
+  var v=p.val(),on=false,k;if(v)for(k in v)if(v[k])on=true;
+  if(on&&seq===findSeq){pv.textContent="Active now";var d=b.querySelector(".dot");if(d)d.classList.remove("off")}
+ }).catch(function(){});
+}
 function renderFind(){
- var q=$("newName").value.trim().toLowerCase().replace(/^@/,""),box=$("findResults");box.textContent="";
+ var raw=$("newName").value.trim().toLowerCase().replace(/^@/,""),q=raw,box=$("findResults");box.textContent="";
  clearTimeout(findT);var seq=++findSeq;
- if(!q){box.appendChild(el("div","empty","Type a username to search."));return}
+ if(!q){
+  var fr=Object.keys(FR).map(function(id){return{id:id,name:FR[id].name||"…"}}).sort(function(x,y){return x.name.localeCompare(y.name)});
+  if(!fr.length){box.appendChild(el("div","empty","Type a username to search."));return}
+  box.appendChild(el("div","find-label","Your friends"));
+  fr.forEach(function(h){findRow(h,seq,box)});return;
+ }
  if(!FB.uid){box.appendChild(el("div","empty",fbOk()?"Connecting…":"Firebase is not configured."));return}
  box.appendChild(el("div","empty","Searching…"));
  findT=setTimeout(function(){
   FB.db.ref("usernames").orderByKey().startAt(unKey(q)).endAt(unKey(q)+"\uf8ff").limitToFirst(20).once("value").then(function(s){
    if(seq!==findSeq)return; // a newer keystroke already replaced this search
-   box.textContent="";var hits=[];
-   s.forEach(function(x){if(x.val()!==FB.uid)hits.push({id:x.val(),name:unName(x.key)})});
-   if(!hits.length){box.appendChild(el("div","empty","No users found with that username."));return}
-   hits.forEach(function(h){
-    var c=byId(h.id)||{id:h.id,name:h.name,color:colorFor(h.id),online:false};
-    var b=el("button","conv");b.type="button";b.appendChild(avatar(c));
-    var meta=el("div","meta");meta.appendChild(el("div","nm",c.name));var pv=el("div","pv",c.online?"Active now":"Offline");meta.appendChild(pv);
-    b.appendChild(meta);b.onclick=function(){$("newModal").classList.remove("open");ensureContact(h.id,h.name);save();openChat(h.id)};box.appendChild(b);
-    FB.db.ref("presence/"+h.id+"/sessions").once("value").then(function(p){
-     var v=p.val(),on=false,k;if(v)for(k in v)if(v[k])on=true;
-     if(on&&seq===findSeq){pv.textContent="Active now";var d=b.querySelector(".dot");if(d)d.classList.remove("off")}
-    }).catch(function(){});
-   })
+   box.textContent="";var hits=[],me=false;
+   s.forEach(function(x){if(x.val()!==FB.uid)hits.push({id:x.val(),name:unName(x.key)});else me=true});
+   hits.sort(function(x,y){return(y.name===q)-(x.name===q)||x.name.length-y.name.length||x.name.localeCompare(y.name)}); // exact match first
+   if(!hits.length){box.appendChild(el("div","empty",me&&unKey(q)===unKey(S.profile.username)?"That's your own username.":"No users found with that username."));return}
+   hits.forEach(function(h){findRow(h,seq,box)})
   }).catch(function(){if(seq===findSeq){box.textContent="";box.appendChild(el("div","empty","Search failed. Check your connection."))}});
  },250);
 }
 $("newBtn").onclick=openNew;
 $("newCancel").onclick=function(){$("newModal").classList.remove("open")};
 $("newName").addEventListener("input",renderFind);
-$("newName").addEventListener("keydown",function(e){if(e.key==="Enter"){var f=$("findResults").querySelector(".conv");if(f)f.click()}});
+$("newName").addEventListener("keydown",function(e){if(e.key==="Enter"){var f=$("findResults").querySelector(".find-row .conv");if(f)f.click()}});
 /* ===== Profile: view info and set or update username ===== */
 var pendingPhoto=null,saving=false; // photo picked but not saved yet
 function renderProfile(){
