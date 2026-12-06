@@ -1,0 +1,15 @@
+{
+  "name": "dama-king",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dama King (checkers/dama) with AI and Firebase realtime multiplayer, in TypeScript",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "serve": "npx serve ."
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}
